@@ -8,7 +8,7 @@ RESOLUTION_M = ARENA_SIZE_M / GRID_SIZE  # 0.1m per cell
 # Rover Physics Parameters
 ROVER_MASS_KG = 10.0         # kg
 GRAVITY = 9.81               # m/s^2
-FRICTION_COEFF = 0.15        # Rolling resistance (mu)
+FRICTION_COEFF = 0.07        # Rolling resistance (mu) for wheeled off-road rover on hard-packed terrain
 MAX_SLOPE_DEG = 25.0         # Rollover limit (degrees)
 MAX_SLOPE_RAD = np.deg2rad(MAX_SLOPE_DEG)
 
