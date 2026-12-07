@@ -31,6 +31,15 @@ To verify reliability across nominal and extreme off-road conditions, both **Bas
 | **Case 2** | **Non-Ideal Case 1 (Harsh Synthetic Relief)** | `craters`, `ridge_saddle`, `ridges`, `valley`, `plateaus` | High-relief obstacles with steep crater rims, sharp grade reversals, and narrow saddle passes; stress-tests `15.0 N·m` wheel motor torque, chassis clearance, and slope-avoidance detours. |
 | **Case 3** | **Non-Ideal Case 2 (Real Planetary DEMs)** | `mars_1.png`, `mars_2.png` (Mars HiRISE) | Unstructured orbital planetary elevation data featuring dense aeolian ripple fields (`mars_1`) and a steep isolated massif (`mars_2`). |
 
+=== Benchmark Summary Table ===
+
+| Terrain | Base Dist (m) | Topo Dist (m) | Base Energy (J) | Topo Energy (J) | Energy Saved | Base Max Pitch | Topo Max Pitch |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| craters | 10.88 | 11.07 | 210.3 | 204.2 | +2.9% (+6.1 J) | 20.3° | 18.1° |
+| mars_1 | 9.78 | 11.38 | 202.8 | 223.1 | -10.0% (-20.3 J) | 29.8° | 23.7° |
+| mars_2 | 10.69 | 10.78 | 208.0 | 198.8 | +4.4% (+9.2 J) | 46.8° | 16.3° |
+| twin_peaks | 16.56 | 12.26 | 377.2 | 195.5 | +48.2% (+181.7 J) | 20.1° | 4.3° |
+
 ---
 
 ## How to Run on Your Laptop (Step-by-Step Guide)
