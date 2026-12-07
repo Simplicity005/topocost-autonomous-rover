@@ -42,7 +42,8 @@ def plan_path(
     start_world: tuple[float, float],
     goal_world: tuple[float, float],
     elevation_map: np.ndarray,
-    mode: str = "topocost"
+    mode: str = "topocost",
+    obstacle_mask: np.ndarray | None = None,
 ) -> tuple[list[tuple[float, float]], float]:
     """
     Main interface called by main_loop.py.
@@ -79,6 +80,9 @@ def plan_path(
         for dr, dc, dist_mult in NEIGHBORS:
             nr, nc = r + dr, c + dc
             if 0 <= nr < GRID_SIZE and 0 <= nc < GRID_SIZE:
+                if obstacle_mask is not None and obstacle_mask[nr, nc] and (nr, nc) != goal:
+                    continue
+
                 # Enforce arena edge safety margin (allow moving out of margin if start/goal is near edge)
                 in_safe_interior = (
                     BORDER_MARGIN_CELLS <= nr < GRID_SIZE - BORDER_MARGIN_CELLS

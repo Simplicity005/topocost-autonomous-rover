@@ -30,10 +30,10 @@ TERRAINS = [
 ]
 
 SCENARIOS = [
-    ("global_baseline", "Baseline — Global DEM", "#dc2626", "--", 2.0, 0.90),
-    ("global_topocost", "TopoCost — Global DEM", "#059669", "-", 2.4, 1.00),
-    ("local_baseline", "Baseline — Onboard Camera", "#ea580c", ":", 2.0, 0.85),
-    ("local_topocost", "TopoCost — Onboard Camera", "#2563eb", "-.", 2.2, 0.95),
+    ("hybrid_baseline", "Baseline — Hybrid D* Lite (DEM + Cam)", "#dc2626", "--", 2.0, 0.90),
+    ("hybrid_topocost", "TopoCost — Hybrid D* Lite (DEM + Cam)", "#059669", "-", 2.4, 1.00),
+    ("local_baseline", "Baseline — Onboard Camera Only", "#ea580c", ":", 2.0, 0.85),
+    ("local_topocost", "TopoCost — Onboard Camera Only", "#2563eb", "-.", 2.2, 0.95),
 ]
 
 
@@ -112,22 +112,22 @@ def generate_per_terrain_charts() -> dict:
         fig.patch.set_facecolor("#ffffff")
 
         # Compute headline energy savings for suptitle
-        gb = loaded.get("global_baseline")
-        gt = loaded.get("global_topocost")
+        gb = loaded.get("hybrid_baseline")
+        gt = loaded.get("hybrid_topocost")
         lb = loaded.get("local_baseline")
         lt = loaded.get("local_topocost")
         subtitle_parts = []
         if gb and gt:
             e_gb, e_gt = float(gb["energy_j"][-1]), float(gt["energy_j"][-1])
             pct_g = 100.0 * (e_gb - e_gt) / e_gb if e_gb > 0 else 0.0
-            subtitle_parts.append(f"Global DEM Saving: {pct_g:+.1f}% ({e_gb - e_gt:+.1f} J)")
+            subtitle_parts.append(f"Hybrid D* Lite Saving: {pct_g:+.1f}% ({e_gb - e_gt:+.1f} J)")
         if lb and lt:
             e_lb, e_lt = float(lb["energy_j"][-1]), float(lt["energy_j"][-1])
             if reached_goal(lt):
                 pct_l = 100.0 * (e_lb - e_lt) / e_lb if e_lb > 0 else 0.0
                 subtitle_parts.append(f"Onboard Camera Saving: {pct_l:+.1f}% ({e_lb - e_lt:+.1f} J)")
             else:
-                subtitle_parts.append("Onboard Camera TopoCost: Stalled on steep micro-ripple")
+                subtitle_parts.append("Onboard Camera TopoCost: Stalled on steep relief")
 
         fig.suptitle(
             f"Terrain Summary: {title}  (Robotnik Summit XL)\n" + "   |   ".join(subtitle_parts),
@@ -261,13 +261,17 @@ def generate_overall_dashboard(summary_data: dict):
                     ha="center",
                     va="bottom",
                     fontsize=7.2,
-                    fontweight="bold" if "global_topocost" in sc_key else "normal",
+                    fontweight="bold" if "hybrid_topocost" in sc_key else "normal",
                 )
     ax0.set_title("Total Energy Expenditure Across All 9 Terrains (Lower Is Better; Hatched = Stalled)")
     ax0.set_ylabel("Total Energy (Joules)")
     ax0.set_xticks(x)
     ax0.set_xticklabels(labels, fontsize=9)
-    ax0.set_ylim(0, 195)
+    max_e = max(
+        (summary_data[k]["scenarios"][sc]["energy_j"] for k in keys for sc in summary_data[k]["scenarios"]),
+        default=200.0,
+    )
+    ax0.set_ylim(0, max_e * 1.20)
     ax0.legend(loc="upper left", ncol=4, fontsize=8.8)
 
     # --- Panel 2: Percentage Energy Saved by TopoCost vs Baseline ---
@@ -277,7 +281,7 @@ def generate_overall_dashboard(summary_data: dict):
     local_saved = []
     for k in keys:
         sc = summary_data[k]["scenarios"]
-        gb, gt = sc.get("global_baseline"), sc.get("global_topocost")
+        gb, gt = sc.get("hybrid_baseline"), sc.get("hybrid_topocost")
         lb, lt = sc.get("local_baseline"), sc.get("local_topocost")
         gs = 100.0 * (gb["energy_j"] - gt["energy_j"]) / gb["energy_j"] if (gb and gt) else 0.0
         ls = (
@@ -288,8 +292,8 @@ def generate_overall_dashboard(summary_data: dict):
         global_saved.append(gs)
         local_saved.append(ls)
 
-    b1 = ax1.bar(x - w2 / 2, global_saved, w2, label="Global Orbital DEM (TopoCost vs. Baseline)", color="#059669", edgecolor="#0f172a", linewidth=0.5)
-    b2 = ax1.bar(x + w2 / 2, local_saved, w2, label="Onboard Camera Only (TopoCost vs. Baseline)", color="#2563eb", edgecolor="#0f172a", linewidth=0.5)
+    b1 = ax1.bar(x - w2 / 2, global_saved, w2, label="Hybrid D* Lite (Global DEM + Live Cam)", color="#059669", edgecolor="#0f172a", linewidth=0.5)
+    b2 = ax1.bar(x + w2 / 2, local_saved, w2, label="Onboard Camera Only (Blind Start)", color="#2563eb", edgecolor="#0f172a", linewidth=0.5)
     ax1.axhline(0.0, color="#0f172a", linewidth=1.0)
     for bars, is_local in ((b1, False), (b2, True)):
         for i, bar in enumerate(bars):
@@ -303,17 +307,19 @@ def generate_overall_dashboard(summary_data: dict):
                 dy = 0.9 if val >= 0 else -0.9
                 ax1.text(bar.get_x() + bar.get_width() / 2.0, val + dy, f"{val:+.1f}%", ha="center", va=va, fontsize=8.0, fontweight="bold")
 
-    ax1.set_title("Energy Saved by TopoCost A* vs. Safe Shortest-Path Baseline (%)")
+    ax1.set_title("Energy Saved by TopoCost D* Lite vs. Safe Shortest-Path Baseline (%)")
     ax1.set_ylabel("Energy Saved (%)")
     ax1.set_xticks(x)
     ax1.set_xticklabels(labels, fontsize=9)
-    ax1.set_ylim(-20, 44)
+    min_s = min(min(global_saved, default=0.0), min(local_saved, default=0.0), -5.0)
+    max_s = max(max(global_saved, default=40.0), max(local_saved, default=40.0), 40.0)
+    ax1.set_ylim(min_s - 6.0, max_s + 10.0)
     ax1.legend(loc="upper right", fontsize=9)
 
-    # --- Panel 3: Max Absolute Chassis Pitch Comparison (Global DEM) ---
+    # --- Panel 3: Max Absolute Chassis Pitch Comparison ---
     ax2 = axes[2]
-    p_gb = [summary_data[k]["scenarios"]["global_baseline"]["max_pitch"] for k in keys]
-    p_gt = [summary_data[k]["scenarios"]["global_topocost"]["max_pitch"] for k in keys]
+    p_gb = [summary_data[k]["scenarios"]["hybrid_baseline"]["max_pitch"] for k in keys]
+    p_gt = [summary_data[k]["scenarios"]["hybrid_topocost"]["max_pitch"] for k in keys]
     p_lb = [summary_data[k]["scenarios"]["local_baseline"]["max_pitch"] for k in keys]
     p_lt = [summary_data[k]["scenarios"]["local_topocost"]["max_pitch"] for k in keys]
 
@@ -328,7 +334,8 @@ def generate_overall_dashboard(summary_data: dict):
     ax2.set_ylabel("Max |Pitch| (deg)")
     ax2.set_xticks(x)
     ax2.set_xticklabels(labels, fontsize=9)
-    ax2.set_ylim(0, 42)
+    max_p = max(p_gb + p_gt + p_lb + p_lt, default=35.0)
+    ax2.set_ylim(0, max_p * 1.22)
     ax2.legend(loc="upper left", ncol=5, fontsize=8.2)
 
     plt.tight_layout(rect=[0, 0, 1, 0.96])

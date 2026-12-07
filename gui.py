@@ -293,46 +293,69 @@ class TopoCostGUI:
         right_card, right_body = self._make_card(cards_row, "Planner & Navigation")
         right_card.grid(row=0, column=1, sticky="nsew", padx=(6, 0))
 
-        tk.Label(right_body, text="Route Algorithm", bg=BG_CARD, fg=TEXT_MUTED, font=(self.ui_font, 8, "bold")).pack(
+        tk.Label(right_body, text="Cost Function", bg=BG_CARD, fg=TEXT_MUTED, font=(self.ui_font, 8, "bold")).pack(
             anchor=tk.W, pady=(0, 3)
         )
         self.mode_var = tk.StringVar(value="topocost")
+        cost_row = tk.Frame(right_body, bg=BG_CARD)
+        cost_row.pack(fill=tk.X, pady=(0, 6))
         ttk.Radiobutton(
-            right_body,
-            text="TopoCost A*  (Energy-Optimal, Green)",
+            cost_row,
+            text="TopoCost (Green)",
             variable=self.mode_var,
             value="topocost",
             style="Card.TRadiobutton",
-        ).pack(anchor=tk.W, pady=1)
+        ).pack(side=tk.LEFT, padx=(0, 10))
         ttk.Radiobutton(
-            right_body,
-            text="Baseline A*  (Shortest 2D Path, Red)",
+            cost_row,
+            text="Baseline (Red)",
             variable=self.mode_var,
             value="baseline",
             style="Card.TRadiobutton",
-        ).pack(anchor=tk.W, pady=1)
+        ).pack(side=tk.LEFT, padx=(0, 10))
         ttk.Radiobutton(
-            right_body,
-            text="Mock S-Curve Controller Test",
+            cost_row,
+            text="Mock Test",
             variable=self.mode_var,
             value="mock",
             style="Card.TRadiobutton",
-        ).pack(anchor=tk.W, pady=(1, 8))
+        ).pack(side=tk.LEFT)
+
+        tk.Label(right_body, text="Search Planner", bg=BG_CARD, fg=TEXT_MUTED, font=(self.ui_font, 8, "bold")).pack(
+            anchor=tk.W, pady=(0, 3)
+        )
+        self.planner_var = tk.StringVar(value="dstar_lite")
+        planner_row = tk.Frame(right_body, bg=BG_CARD)
+        planner_row.pack(fill=tk.X, pady=(0, 6))
+        ttk.Radiobutton(
+            planner_row,
+            text="D* Lite (Incremental Replanning)",
+            variable=self.planner_var,
+            value="dstar_lite",
+            style="Card.TRadiobutton",
+        ).pack(side=tk.LEFT, padx=(0, 12))
+        ttk.Radiobutton(
+            planner_row,
+            text="Repeated A*",
+            variable=self.planner_var,
+            value="astar",
+            style="Card.TRadiobutton",
+        ).pack(side=tk.LEFT)
 
         tk.Label(right_body, text="Elevation Map Source", bg=BG_CARD, fg=TEXT_MUTED, font=(self.ui_font, 8, "bold")).pack(
             anchor=tk.W, pady=(0, 3)
         )
-        self.map_mode_var = tk.StringVar(value="global")
+        self.map_mode_var = tk.StringVar(value="hybrid")
         ttk.Radiobutton(
             right_body,
-            text="Global Orbital DEM  (Full Arena Map)",
+            text="Hybrid  (Global DEM + Live Camera Obstacles)",
             variable=self.map_mode_var,
-            value="global",
+            value="hybrid",
             style="Card.TRadiobutton",
         ).pack(anchor=tk.W, pady=1)
         ttk.Radiobutton(
             right_body,
-            text="Onboard Camera Only  (See & Decide)",
+            text="Onboard Camera Only  (Blind Start)",
             variable=self.map_mode_var,
             value="local",
             style="Card.TRadiobutton",
@@ -405,7 +428,19 @@ class TopoCostGUI:
             pady=8,
         )
         self.btn_stop.set_enabled(False)
-        self.btn_stop.pack(side=tk.LEFT)
+        self.btn_stop.pack(side=tk.LEFT, padx=(0, 8))
+
+        self.btn_drop_obs = FlatButton(
+            action_bar,
+            text="+ Drop Obstacle",
+            command=self._drop_obstacle_ahead,
+            bg="#d97706",
+            hover_bg="#b45309",
+            bold=True,
+            padx=12,
+            pady=8,
+        )
+        self.btn_drop_obs.pack(side=tk.LEFT)
 
         self.btn_results = FlatButton(
             action_bar,
@@ -609,7 +644,12 @@ class TopoCostGUI:
         if mode == "mock":
             cmd += ["--mock"]
         else:
-            cmd += ["--mode", mode, "--map-mode", self.map_mode_var.get(), "--goal", str(gx), str(gy)]
+            cmd += [
+                "--mode", mode,
+                "--planner", self.planner_var.get(),
+                "--map-mode", self.map_mode_var.get(),
+                "--goal", str(gx), str(gy),
+            ]
 
         if not self.show_plot_var.get():
             cmd += ["--no-show"]
@@ -763,6 +803,63 @@ class TopoCostGUI:
 
         self.worker_thread = threading.Thread(target=worker, daemon=True)
         self.worker_thread.start()
+
+    def _drop_obstacle_ahead(self):
+        """Drops an unmapped 0.6x0.6x0.6m boulder/crate ~2.1m directly ahead of the rover in CoppeliaSim."""
+
+        def worker():
+            try:
+                import math
+                import numpy as np
+                from coppeliasim_zmqremoteapi_client import RemoteAPIClient
+                from src.config import world_to_grid
+
+                sim = RemoteAPIClient().require("sim")
+                rover_h = None
+                for alias in ("/RobotnikSummitXL", "/TopoRover", "/PioneerP3DX"):
+                    try:
+                        rover_h = sim.getObject(alias)
+                        break
+                    except Exception:
+                        continue
+                if rover_h is None:
+                    self.log_queue.put(("log", "\n[GUI Error] No rover found in CoppeliaSim.\n"))
+                    return
+
+                m = sim.getObjectMatrix(rover_h, sim.handle_world)
+                rx, ry, rz = m[3], m[7], m[11]
+                yaw = math.atan2(m[4], m[0])
+
+                # Place obstacle 2.1m directly ahead of rover along its current heading
+                ox = max(-4.2, min(4.2, rx + 2.1 * math.cos(yaw)))
+                oy = max(-4.2, min(4.2, ry + 2.1 * math.sin(yaw)))
+
+                ground_z = 0.0
+                gt_path = PROJECT_ROOT / "ground_truth_elevation.npy"
+                if gt_path.exists():
+                    gt = np.load(str(gt_path))
+                    rr, cc = world_to_grid(ox, oy)
+                    ground_z = float(gt[rr, cc])
+
+                obs = sim.createPrimitiveShape(sim.primitiveshape_cuboid, [0.55, 0.55, 0.65], 0)
+                sim.setObjectAlias(obs, f"DynamicObstacle_{int(time.time() * 10) % 10000}")
+                sim.setObjectInt32Param(obs, sim.shapeintparam_static, 1)
+                sim.setObjectInt32Param(obs, sim.shapeintparam_respondable, 1)
+                sim.setObjectInt32Param(obs, sim.shapeintparam_respondable_mask, 0xFFFF)
+                sim.setShapeColor(obs, None, sim.colorcomponent_ambient_diffuse, [0.95, 0.38, 0.08])
+                sim.setObjectPosition(obs, [ox, oy, ground_z + 0.32], sim.handle_world)
+
+                self.log_queue.put(
+                    (
+                        "log",
+                        f"\n[GUI] Dropped unmapped obstacle at ({ox:.2f}, {oy:.2f}, z={ground_z + 0.32:.2f}) — "
+                        "watch DepthCamera + D* Lite replan around it!\n",
+                    )
+                )
+            except Exception as exc:
+                self.log_queue.put(("log", f"\n[GUI Error] Could not drop obstacle: {exc}\n"))
+
+        threading.Thread(target=worker, daemon=True).start()
 
     def _stop_current(self):
         self.stop_requested = True

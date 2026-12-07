@@ -99,6 +99,14 @@ def create_arena(
         except Exception:
             pass
 
+    # Remove any previously dropped unmapped demo obstacles
+    try:
+        for h in sim.getObjectsInTree(sim.handle_scene, sim.object_shape_type, 0):
+            if sim.getObjectAlias(h, 0).startswith("DynamicObstacle"):
+                sim.removeObjects([h])
+    except Exception:
+        pass
+
     # Flip Y so CoppeliaSim's (+Y to -Y) row order matches Z's world coordinates 1-to-1
     heights = np.flipud(Z).flatten().tolist()
     terrain_handle = sim.createHeightfieldShape(2, 0.5, GRID_SIZE, GRID_SIZE, ARENA_SIZE_M, heights)
