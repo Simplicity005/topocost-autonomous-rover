@@ -270,24 +270,16 @@ class TopoCostGUI:
         )
         self.max_height_spin.pack(side=tk.LEFT)
 
-        tk.Label(left_body, text="4WD Rover Model", bg=BG_CARD, fg=TEXT_MUTED, font=(self.ui_font, 8, "bold")).pack(
-            anchor=tk.W, pady=(4, 3)
+        tk.Label(left_body, text="Rover Platform", bg=BG_CARD, fg=TEXT_MUTED, font=(self.ui_font, 8, "bold")).pack(
+            anchor=tk.W, pady=(4, 2)
         )
-        self.rover_var = tk.StringVar(value="summit")
-        ttk.Radiobutton(
+        tk.Label(
             left_body,
-            text="Robotnik Summit XL (4WD Suspension)",
-            variable=self.rover_var,
-            value="summit",
-            style="Card.TRadiobutton",
-        ).pack(anchor=tk.W, pady=1)
-        ttk.Radiobutton(
-            left_body,
-            text="Custom Rugged 4WD (TopoRover)",
-            variable=self.rover_var,
-            value="custom",
-            style="Card.TRadiobutton",
-        ).pack(anchor=tk.W, pady=(1, 6))
+            text="Robotnik Summit XL (4WD Independent Suspension)",
+            bg=BG_CARD,
+            fg=TEXT_PRIMARY,
+            font=(self.ui_font, 9),
+        ).pack(anchor=tk.W, pady=(0, 8))
 
         self.auto_reload_var = tk.BooleanVar(value=False)
         ttk.Checkbutton(
@@ -588,7 +580,7 @@ class TopoCostGUI:
 
     def _get_build_command(self) -> list[str] | None:
         kind, value = self._selected_terrain()
-        cmd = [sys.executable, "-u", str(PROJECT_ROOT / "build_arena.py"), "--rover", self.rover_var.get()]
+        cmd = [sys.executable, "-u", str(PROJECT_ROOT / "build_arena.py"), "--rover", "summit"]
         if kind == "preset":
             cmd += ["--terrain", value]
         else:

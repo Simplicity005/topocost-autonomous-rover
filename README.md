@@ -1,75 +1,87 @@
 # TopoCost: Elevation-Aware & Energy-Optimized Rover Path Planning
 
-An autonomous off-road rover simulation built in **CoppeliaSim** and **Python** via the ZeroMQ Remote API. Instead of relying on flat 2D shortest-distance routing, **TopoCost** uses an onboard RGB-D depth camera to incrementally construct a 2.5D terrain elevation map in memory, compute local surface slope gradients, and dynamically replan paths that minimize battery expenditure and prevent rollover hazards.
+An autonomous off-road rover simulation built in **CoppeliaSim** and **Python** via the ZeroMQ Remote API, powered by a **4WD Robotnik Summit XL** rover with independent spring-damper suspension and a calibrated onboard `64×64` RGB-D depth camera. Instead of relying on standard shortest-distance routing, **TopoCost** uses physics-informed mechanical energy costs (gravitational climb work + rolling resistance) to find the lowest-battery-drain, rollover-safe trajectory across synthetic terrains and real Mars HiRISE orbital elevation maps.
 
 ---
 
-## Project Status: Complete & Verified
+## Project Status: Complete & Benchmarked (36 Runs Across 9 Terrains)
 
 | Module | Owner | Files | Status |
 | :--- | :--- | :--- | :--- |
-| **1. 3D Terrain & Onboard Perception** | Member 1 | `scenes/topocost_arena.ttt`, `build_arena.py`, `src/terrains.py`, `src/perception.py` | **Complete & Verified** |
+| **1. 3D Terrain, Rover & Onboard Perception** | Member 1 | `scenes/topocost_arena.ttt`, `build_arena.py`, `src/terrains.py`, `src/rover_builder.py`, `src/perception.py` | **Complete & Verified** |
 | **2. Physics Costmap & Path Planner** | Member 2 | `src/config.py`, `src/costmap.py`, `src/planner.py` | **Complete & Verified** |
-| **3. Rover Control, Master Loop & Telemetry** | Member 3 | `src/controller.py`, `main_loop.py`, `results/` | **Complete & Verified** |
-| **End-to-End Integration** | Full Team | All Modules (`(-4.0, -4.0)` → `(3.5, 3.5)`) across 7 Synthetic + 2 Mars DEM Maps | **Complete & Benchmarked** |
+| **3. 4WD Control, GUI, Master Loop & Analytics** | Member 3 | `src/controller.py`, `main_loop.py`, `gui.py`, `compare_results.py`, `generate_summary_charts.py`, `results/` | **Complete & Verified** |
+| **End-to-End 36-Run Benchmark** | Full Team | 9 Terrains × 2 Map Modes (`global`, `local`) × 2 Planners (`baseline`, `topocost`) | **Complete (`35/36` Goal Reached)** |
 
-### Key Completed Features
-- [x] **Multi-Terrain & Mars HiRISE Arena Builder (`build_arena.py`, `src/terrains.py`)**: Generates $10\,\text{m} \times 10\,\text{m}$ heightfields in CoppeliaSim across **7 procedural presets** (`default`, `twin_peaks`, `ridge_saddle`, `craters`, `ridges`, `valley`, `plateaus`) as well as **real-world grayscale Mars HiRISE heightmaps** (`mars_1.png`, `mars_2.png`), with automatic start-pad leveling at `START_SURFACE_Z = -0.55 m`.
-- [x] **Real-Time 2.5D Elevation Mapping (`src/perception.py`)**: Vectorized pixel-to-world 3D projection (`TerrainMapper`) updating a persistent $100 \times 100$ elevation grid ($0.1\,\text{m}$ per cell) from `/PioneerP3DX/DepthCamera` ($64 \times 64$ resolution) with exponential moving-average noise filtering.
-- [x] **Physics-Informed Energy Costmap & Repeated A\* (`src/costmap.py`, `src/planner.py`)**: Evaluates cell-to-cell traversal cost in Joules (`E = m*g*max(0, dh) + mu*m*g*cos(theta)*dd`), enforces a `25°` rollover safety cutoff (`cost = inf`), and supports both `topocost` (energy-optimal) and `baseline` (2D shortest-distance) planning modes.
-- [x] **Closed-Loop Pure Pursuit Control & Telemetry (`src/controller.py`, `main_loop.py`)**: Synchronous `50 ms` stepping via ZeroMQ, `15.0 N·m` wheel joint torque tuning (`setJointMaxForce`) for steep slope climbing, live 3D trajectory rendering inside CoppeliaSim, and per-terrain `.csv` + 3-panel `.png` benchmark logging.
+### Key Features
+- [x] **4WD Robotnik Summit XL Platform (`src/rover_builder.py`, `scenes/topocost_arena.ttt`)**: Built-in CoppeliaSim 4WD off-road rover with independent 4-wheel suspension, `4 × 50 N·m` wheel torque, `1.8` off-road tire friction, and a calibrated `64×64` (`60°` FOV, `20°` downward tilt) RGB-D `DepthCamera`.
+- [x] **Multi-Terrain & Mars HiRISE Arena Builder (`build_arena.py`, `src/terrains.py`)**: Generates `10m × 10m` heightfields across **7 procedural presets** (`default`, `twin_peaks`, `ridge_saddle`, `craters`, `ridges`, `valley`, `plateaus`) and **2 real Mars HiRISE orbital DEMs** (`mars_1.png`, `mars_2.png`), with exact `Z = 0.000m` start-pad leveling and perimeter safety guardrails (`±5.0m`).
+- [x] **Dual Map Modes — Global Orbital DEM vs. Onboard Camera (`main_loop.py`, `src/perception.py`)**:
+  - **Global Orbital DEM (`--map-mode global`)**: Uses the full `100×100` orbital elevation map upfront for globally energy-optimal routing (analogous to Mars HiRISE satellite route planning).
+  - **Onboard Camera Only (`--map-mode local`)**: Starts blind (`0.0m` assumption) and incrementally constructs the 2.5D map from `DepthCamera` every `0.5s` for real-time reactive replanning in unknown environments.
+- [x] **Fair Controlled A\* Benchmark (`src/costmap.py`, `src/planner.py`)**: Both **Baseline** (2D shortest-distance A\*) and **TopoCost** (energy-optimal A\*) share the exact same `25°` rollover safety cutoff, `0.5m` arena edge safety margin, rover platform, and map source — isolating the effect of the physics energy cost function (`E = m*g*max(0, dh) + mu*m*g*cos(theta)*dd`, `m = 10 kg`, `mu = 0.07`).
+- [x] **Cross-Platform Desktop Control Panel (`gui.py`)**: Lightweight pure-Python `tkinter`/`ttk` GUI compatible with **Windows, Linux, and macOS** — select terrain, route algorithm, map source, and goal coordinates, run simulations with live color-coded console logs, manually clear 3D CoppeliaSim path lines (`Clear Paths`), and generate comparisons with one click.
 
 ---
 
-## Validation Test Cases (1 Ideal + 2 Non-Ideal)
+## Complete 9-Terrain Benchmark Results (Robotnik Summit XL)
 
-To verify reliability across nominal and extreme off-road conditions, both **Baseline** and **TopoCost** planners were validated across three test categories:
+![Complete 9-Terrain Benchmark Summary](results/summary_overall_benchmark.png)
 
-| Test Case | Category | Terrains Evaluated | Engineering Objective |
-| :--- | :--- | :--- | :--- |
-| **Case 1** | **Ideal Case** | `default`, `twin_peaks` | Smooth continuous elevation geometry with moderate slopes and unobstructed valley passes; verifies nominal waypoint tracking and energy savings over straight-line routing. |
-| **Case 2** | **Non-Ideal Case 1 (Harsh Synthetic Relief)** | `craters`, `ridge_saddle`, `ridges`, `valley`, `plateaus` | High-relief obstacles with steep crater rims, sharp grade reversals, and narrow saddle passes; stress-tests `15.0 N·m` wheel motor torque, chassis clearance, and slope-avoidance detours. |
-| **Case 3** | **Non-Ideal Case 2 (Real Planetary DEMs)** | `mars_1.png`, `mars_2.png` (Mars HiRISE) | Unstructured orbital planetary elevation data featuring dense aeolian ripple fields (`mars_1`) and a steep isolated massif (`mars_2`). |
+### 1. Global Orbital DEM (`--map-mode global`)
 
-=== Benchmark Summary Table ===
+| Terrain | Base Dist (m) | Topo Dist (m) | Base Energy (J) | Topo Energy (J) | Energy Saved | Base Max Pitch | Topo Max Pitch | 4-Curve Report |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | :--- |
+| **`default`** | 10.97 | 12.75 | 142.9 | **90.6** | **+36.6% (+52.3 J)** | 24.1° | **1.1°** | [summary_default.png](results/summary_default.png) |
+| **`twin_peaks`** | 11.53 | 12.87 | 124.5 | **95.3** | **+23.5% (+29.2 J)** | 14.1° | **1.7°** | [summary_twin_peaks.png](results/summary_twin_peaks.png) |
+| **`ridge_saddle`** | 11.02 | 11.63 | 111.8 | **94.9** | **+15.1% (+16.8 J)** | 16.1° | **8.3°** | [summary_ridge_saddle.png](results/summary_ridge_saddle.png) |
+| **`ridges`** | 10.45 | 11.71 | 128.1 | **113.0** | **+11.8% (+15.1 J)** | 13.1° | **12.7°** | [summary_ridges.png](results/summary_ridges.png) |
+| **`mars_2`** | 10.91 | 11.38 | 134.4 | **123.3** | **+8.3% (+11.1 J)** | 19.6° | **13.5°** | [summary_mars_2.png](results/summary_mars_2.png) |
+| **`mars_1`** | 10.61 | 11.08 | 152.8 | **148.8** | **+2.7% (+4.1 J)** | 29.8° | **25.7°** | [summary_mars_1.png](results/summary_mars_1.png) |
+| **`plateaus`** | 10.44 | 10.47 | 95.1 | **94.2** | **+1.0% (+0.9 J)** | 14.4° | 14.4° | [summary_plateaus.png](results/summary_plateaus.png) |
+| **`craters`** | 10.46 | 10.45 | 118.5 | 118.5 | +0.0% (+0.0 J) | 23.2° | 23.2° | [summary_craters.png](results/summary_craters.png) |
+| **`valley`** | 10.46 | 10.46 | 81.4 | 81.4 | +0.0% (+0.0 J) | 4.6° | 4.6° | [summary_valley.png](results/summary_valley.png) |
+
+### 2. Onboard Camera Only (`--map-mode local` — Blind Start)
 
 | Terrain | Base Dist (m) | Topo Dist (m) | Base Energy (J) | Topo Energy (J) | Energy Saved | Base Max Pitch | Topo Max Pitch |
 | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| craters | 10.88 | 11.07 | 210.3 | 204.2 | +2.9% (+6.1 J) | 20.3° | 18.1° |
-| mars_1 | 9.78 | 11.38 | 202.8 | 223.1 | -10.0% (-20.3 J) | 29.8° | 23.7° |
-| mars_2 | 10.69 | 10.78 | 208.0 | 198.8 | +4.4% (+9.2 J) | 46.8° | 16.3° |
-| twin_peaks | 16.56 | 12.26 | 377.2 | 195.5 | +48.2% (+181.7 J) | 20.1° | 4.3° |
+| **`twin_peaks`** | 11.54 | 13.00 | 126.7 | **99.4** | **+21.5% (+27.3 J)** | 11.4° | **2.0°** |
+| **`default`** | 11.18 | 12.43 | 115.4 | **91.1** | **+21.0% (+24.3 J)** | 15.6° | **1.8°** |
+| **`ridge_saddle`** | 11.08 | 11.81 | 109.7 | **98.1** | **+10.6% (+11.6 J)** | 16.6° | **7.2°** |
+| **`ridges`** | 10.51 | 11.14 | 127.5 | **117.5** | **+7.9% (+10.1 J)** | 13.1° | **12.3°** |
+| **`plateaus`** | 10.46 | 10.64 | 96.1 | **95.4** | **+0.7% (+0.7 J)** | 14.4° | **14.3°** |
+| **`mars_2`** | 10.78 | 11.75 | 127.8 | **127.6** | **+0.1% (+0.2 J)** | 16.1° | 18.3° |
+| **`valley`** | 10.46 | 10.46 | 81.4 | 81.4 | +0.0% (+0.0 J) | 4.6° | 4.6° |
+| **`craters`** | 10.47 | 11.42 | 119.5 | 136.8 | -14.5% (-17.3 J) | 23.2° | 23.1° |
+| **`mars_1`** *(stalled)* | 11.31 | 8.18* | 164.6 | 137.6* | *(timed out on ripple)* | 23.6° | 35.3° |
+
+### Terrain-by-Terrain Observations
+- **`default` (Central Hill & Mound):** Strongest TopoCost showcase. Global Baseline climbed the `1.09m` hill (`142.9 J`, `24.1°` pitch), whereas TopoCost hugged the flat outer basin (`90.6 J`, **`1.1°` pitch**, **`+36.6%` saved**) and finished `3.75s` faster. Onboard Camera mode also saved **`+21.0%`**.
+  ![Default Terrain Summary](results/summary_default.png)
+- **`twin_peaks` (Twin Peaks & Valley):** Baseline clipped the sloped flanks (`124.5 J`, `14.1°` pitch); TopoCost routed around the flat perimeter (`95.3 J`, **`1.7°` pitch**), saving **`+23.5%` (global)** and **`+21.5%` (local)**.
+- **`ridge_saddle` (Steep Ridge & Saddle Pass):** TopoCost consistently found the lower saddle pass, saving **`+15.1%` (global)** and **`+10.6%` (local)** while cutting peak pitch roughly in **half** (`16.1° → 8.3°` global; `16.6° → 7.2°` local).
+- **`ridges` (Sinusoidal Ridges):** All crests are legally traversable (`≤ 18°`), so Baseline climbed straight over every wave (`128.1 J`) while TopoCost weaved through troughs to save **`+11.8%` (global)** and **`+7.9%` (local)**.
+- **`mars_2` (Mars HiRISE Steep Massif):** With the Global Orbital DEM, TopoCost followed the lowland canyon (`123.3 J`, **`13.5°` pitch**) while Baseline crossed the foothills (`134.4 J`, `19.6°` pitch, **`+8.3%` saved**).
+  ![Mars 2 Terrain Summary](results/summary_mars_2.png)
+- **`mars_1` (Mars HiRISE Aeolian Ripples):** High-frequency micro-ripples (`> 25°`). With the Global Orbital DEM, TopoCost saved **`+2.7%`** and reduced peak pitch (`29.8° → 25.7°`). Blind camera-only TopoCost stalled on an unmapped `35.3°` ripple — illustrating why planetary rovers pair orbital DEMs with onboard cameras.
+- **`plateaus`, `craters`, & `valley`:** On `valley`, the flat floor lies directly along `(-4, -4) → (3.5, 3.5)`, so all 4 modes converged identically (`81.4 J`, `4.6°` pitch), confirming zero unnecessary detours. On `plateaus` and `craters` (Global), the diagonal corridor is nearly optimal (`+0.0%` to `+1.0%`), whereas blind replanning on `craters` caused a late rim detour (`-14.5%`).
 
 ---
 
-## How to Run on Your Laptop (Step-by-Step Guide)
+## How to Run on Your Laptop (Windows, Linux & macOS)
 
-Follow these steps to run the simulation on **Windows, Linux, or macOS**:
+### Step 1: Prerequisites
+1. **CoppeliaSim Edu (v4.7 or newer):** Download from [https://www.coppeliarobotics.com/downloads](https://www.coppeliarobotics.com/downloads) and launch it.
+2. **Python 3.10+** and **Git**.
 
-### Step 1: Install Prerequisites
-1. **Download & Install CoppeliaSim Edu (v4.7 or newer):**
-   - Download from the official website: [https://www.coppeliarobotics.com/downloads](https://www.coppeliarobotics.com/downloads)
-   - Extract/install and launch **CoppeliaSim**.
-2. **Install Python (3.10 or newer) & Git:**
-   - Verify in your terminal or VS Code PowerShell (`Ctrl + ~`):
-     ```bash
-     python --version
-     git --version
-     ```
-
----
-
-### Step 2: Clone the Repository & Install Python Dependencies
-Open a terminal (Linux/macOS) or VS Code PowerShell (Windows) and run:
-
+### Step 2: Clone & Install Dependencies
 ```bash
-git clone [https://github.com/Simplicity005/topocost-autonomous-rover.git](https://github.com/Simplicity005/topocost-autonomous-rover.git)
+git clone https://github.com/Simplicity005/topocost-autonomous-rover.git
 cd topocost-autonomous-rover
 ```
 
-Create a virtual environment and install all required packages from `requirements.txt`:
-
-**On Windows (VS Code PowerShell):**
+**On Windows (PowerShell):**
 ```powershell
 Set-ExecutionPolicy -Scope Process -ExecutionPolicy RemoteSigned
 python -m venv .venv
@@ -84,99 +96,38 @@ source .venv/bin/activate
 pip install -r requirements.txt
 ```
 
----
+### Step 3: Open the Scene in CoppeliaSim
+1. Launch **CoppeliaSim**.
+2. Click **File → Open scene...** and open `scenes/topocost_arena.ttt` (loads **Robotnik Summit XL** directly).
+3. **Leave CoppeliaSim Stopped** (do **not** press Play manually — Python controls start, `50 ms` stepping, and stop over ZeroMQ).
 
-### Step 3: Load the Arena Scene in CoppeliaSim
-1. Open the **CoppeliaSim** application on your laptop.
-2. In the top menu bar, click **File → Open scene...**
-3. Browse to the cloned repository folder and select:
-   ```text
-   scenes/topocost_arena.ttt
-   ```
-4. **IMPORTANT — Do NOT click the Play button in CoppeliaSim:**
-   - Leave the simulation **Stopped** inside CoppeliaSim. Python controls simulation startup, synchronous `50 ms` stepping, and shutdown automatically over ZeroMQ (port `23000`).
-
----
-
-### Step 4: Spawn a Terrain (`build_arena.py`)
-With CoppeliaSim open and **Stopped**, choose either a procedural terrain preset or a Mars HiRISE heightmap:
-
-* **Option A — Procedural Terrain Presets** (`default`, `twin_peaks`, `ridge_saddle`, `craters`, `ridges`, `valley`, `plateaus`):
-  ```bash
-  python build_arena.py --terrain craters
-  ```
-
-* **Option B — Real Mars HiRISE Heightmaps** (`mars_1.png` or `mars_2.png`):
-  ```bash
-  python build_arena.py --heightmap mars_1.png --max-height 1.0
-  ```
-
----
-
-### Step 5: Run the Simulation from Your Terminal (`main_loop.py`)
-Keep **CoppeliaSim** open and run either planning mode:
-
-#### 1. Run Full **TopoCost** Mode (Energy-Optimal Path Planner)
-Scans terrain with the depth camera, draws a **green 3D path** on the surface, and routes around steep inclines to conserve battery:
+### Step 4: Launch the Cross-Platform Control Panel GUI (Recommended)
 ```bash
-python main_loop.py --mode topocost
+python gui.py
 ```
+From the GUI you can:
+1. Pick any of the **7 procedural terrains**, **2 Mars HiRISE DEMs**, or a **Custom PNG/JPG/CSV heightmap**.
+2. Choose **TopoCost A\*** (green 3D path) or **Baseline A\*** (red 3D path) and **Global Orbital DEM** or **Onboard Camera Only**.
+3. Click **▶ Build & Run** (or **Build Terrain** / **Run Only**).
+4. Run both Baseline and TopoCost back-to-back to see both red and green lines overlaid in CoppeliaSim, then click **Clear Paths** whenever you want to wipe the lines.
+5. Click **Compare Results** or **Open Results** to inspect generated charts and CSV telemetry.
 
-#### 2. Run **Baseline** Mode (Shortest 2D Distance Planner)
-Draws a **red 3D path** and plans purely by 2D geometric distance for direct comparison:
+### Alternative: Command-Line Execution
 ```bash
-python main_loop.py --mode baseline
+# 1. Spawn a terrain with Robotnik Summit XL
+python build_arena.py --rover summit --terrain default
+# or Mars HiRISE DEM:
+python build_arena.py --rover summit --heightmap mars_2.png --max-height 1.2
+
+# 2. Run TopoCost or Baseline (Global Orbital DEM or Local Onboard Camera)
+python main_loop.py --mode topocost --map-mode global
+python main_loop.py --mode baseline --map-mode global
+python main_loop.py --mode topocost --map-mode local
+
+# 3. Generate side-by-side comparison charts & 4-curve summary reports
+python compare_results.py
+python generate_summary_charts.py
 ```
-
-> **Note Between Runs:** Before switching modes (`baseline` vs. `topocost`) or building a new terrain, reload `scenes/topocost_arena.ttt` in CoppeliaSim (while **Stopped**) so `/PioneerP3DX` resets cleanly to `(-4.0, -4.0)`.
-
-#### 3. Standalone Controller & Module Tests (Optional)
-```bash
-# Test only Pure Pursuit waypoint tracking along a fixed S-curve
-python main_loop.py --mock
-
-# Test live 2.5D depth-camera elevation mapping (requires CoppeliaSim open)
-python -m src.perception
-
-# Test Baseline vs. TopoCost A* planner offline (no CoppeliaSim needed)
-python -m src.planner
-```
-
----
-
-### Step 6: View the Results
-As soon as the rover reaches `(3.5, 3.5)` (or if you stop early with `Ctrl+C`):
-1. CoppeliaSim automatically stops the simulation.
-2. A **3-panel Matplotlib window** pops up showing:
-   - **Panel 1:** Rover 2D Trajectory (`X` vs `Y` in meters)
-   - **Panel 2:** Virtual Battery State of Charge (`SoC %`) over time
-   - **Panel 3:** Rover Pitch Angle (`deg`) over time
-3. Both result files are saved automatically to the `results/` folder tagged by terrain and mode:
-   - `results/<terrain>_<mode>.csv` — Full timestamped telemetry (`time_s`, `x_m`, `y_m`, `z_m`, `pitch_deg`, `roll_deg`, `energy_j`, `soc_pct`)
-   - `results/<terrain>_<mode>.png` — High-resolution 3-panel benchmark plot
-
----
-
-## Troubleshooting Common Laptop Issues
-
-- **`ConnectionRefusedError` or Script Hangs at `"Connecting to CoppeliaSim via ZeroMQ..."`:**
-  - Make sure **CoppeliaSim** is open and running before executing `build_arena.py` or `main_loop.py`.
-  - Make sure no previous simulation is paused or running inside CoppeliaSim (click the **Stop** square button in CoppeliaSim's top toolbar, then re-run).
-- **`ModuleNotFoundError: No module named 'coppeliasim_zmqremoteapi_client'`:**
-  - Make sure your `.venv` virtual environment is activated (`.\.venv\Scripts\Activate.ps1` on Windows or `source .venv/bin/activate` on Linux/macOS).
-- **Rover Spawns Below Terrain or Stalls on Steep Rims:**
-  - Ensure you ran `build_arena.py` after opening `scenes/topocost_arena.ttt` so `/Terrain` is vertically aligned to `START_SURFACE_Z = -0.55 m` and wheel motor torque is initialized to `15.0 N·m`. Always reload `scenes/topocost_arena.ttt` before starting a new run.
-
----
-
-## System Architecture & Physics Model
-
-1. **Onboard 3D Perception (`src/perception.py`)**: Extracts real-time depth buffers from `/PioneerP3DX/DepthCamera` (`64×64`, `60°` FOV, `0.10m–3.50m` range), projects pixels into the CoppeliaSim world frame, and updates a `100×100` elevation grid (`0.1m` resolution over a `10m × 10m` arena).
-2. **Physics-Informed Energy Costmap (`src/costmap.py` & `src/planner.py`)**:
-   - **Energy Formula**: `E(A -> B) = m * g * max(0, dh) + mu * m * g * cos(theta) * dd`
-   - **Constants**: `m = 10.0 kg`, `g = 9.81 m/s²`, `mu = 0.15`, `battery_capacity = 2500.0 J`
-   - **Rollover Safety**: Slopes exceeding `theta > 25°` (`0.436 rad`) are assigned infinite cost.
-3. **Closed-Loop Control & Telemetry (`src/controller.py` & `main_loop.py`)**: Drives `/PioneerP3DX` along planned waypoints using Pure Pursuit lookahead + proportional yaw steering with `15.0 N·m` max joint torque, renders 3D trajectories inside CoppeliaSim, and logs energy and stability metrics.
 
 ---
 
@@ -185,21 +136,27 @@ As soon as the rover reaches `(3.5, 3.5)` (or if you stop early with `Ctrl+C`):
 ```text
 topocost-autonomous-rover/
 ├── scenes/
-│   └── topocost_arena.ttt              # CoppeliaSim 10x10m uneven terrain & Pioneer P3-DX scene
+│   └── topocost_arena.ttt              # CoppeliaSim scene with Robotnik Summit XL & default arena
 ├── src/
 │   ├── __init__.py
-│   ├── config.py                       # Shared arena, grid, and physics parameters
-│   ├── terrains.py                     # 7 procedural terrain generators + heightmap DEM loader
-│   ├── perception.py                   # Member 1: Depth camera projection & 2.5D map memory
-│   ├── costmap.py                      # Member 2: Slope gradient & battery energy model
-│   ├── planner.py                      # Member 2: Baseline A* vs. TopoCost Energy A*
-│   └── controller.py                   # Member 3: Pure Pursuit controller, 3D path drawing & telemetry
+│   ├── config.py                       # Arena size, grid resolution, physics constants (mu = 0.07)
+│   ├── terrains.py                     # 7 procedural terrain generators + Mars DEM heightmap loader
+│   ├── rover_builder.py                # Robotnik Summit XL loader + calibrated 64x64 DepthCamera
+│   ├── perception.py                   # Depth camera 3D-to-2.5D elevation grid mapper
+│   ├── costmap.py                      # Slope gradient & Joules mechanical energy cost model
+│   ├── planner.py                      # 8-connected A* planner (Baseline vs. TopoCost) + border margin
+│   └── controller.py                   # 4WD skid-steer Pure Pursuit controller & telemetry logger
 ├── results/
-│   ├── <terrain>_<mode>.csv            # Per-terrain Baseline & TopoCost telemetry logs
-│   └── <terrain>_<mode>.png            # Per-terrain 3-panel trajectory, battery SoC, and pitch plots
-├── build_arena.py                      # Procedural & Mars DEM CoppeliaSim terrain builder
+│   ├── summary_overall_benchmark.png   # Master 9-terrain / 36-run summary dashboard
+│   ├── summary_<terrain>.png           # Per-terrain 4-curve contour, energy & pitch reports
+│   ├── compare_<terrain>_<map>.png     # Side-by-side Baseline vs. TopoCost comparison plots
+│   └── <terrain>_<map>_<mode>.csv/.png # Raw timestamped telemetry logs & individual run plots
+├── gui.py                              # Cross-platform tkinter/ttk Rover Control Panel
+├── build_arena.py                      # Procedural & Mars DEM terrain + guardrail builder
 ├── main_loop.py                        # Master synchronous ZeroMQ simulation runner
-├── mars_1.png                          # Mars HiRISE orbital heightmap (aeolian ripple field)
+├── compare_results.py                  # Automated Baseline vs. TopoCost table & plot generator
+├── generate_summary_charts.py          # Multi-curve per-terrain & overall report chart generator
+├── mars_1.png                          # Mars HiRISE orbital heightmap (aeolian ripples)
 ├── mars_2.png                          # Mars HiRISE orbital heightmap (steep central massif)
 ├── requirements.txt                    # Python package dependencies
 └── README.md
