@@ -439,6 +439,18 @@ class TopoCostGUI:
         )
         self.btn_compare.pack(side=tk.RIGHT, padx=(0, 8))
 
+        self.btn_clear_paths = FlatButton(
+            action_bar,
+            text="Clear Paths",
+            command=self._clear_paths_in_sim,
+            bg=BTN_NEUTRAL,
+            hover_bg=BTN_NEUTRAL_HOVER,
+            fg=TEXT_PRIMARY,
+            padx=12,
+            pady=8,
+        )
+        self.btn_clear_paths.pack(side=tk.RIGHT, padx=(0, 8))
+
         # --- Live Console Card ---
         log_card, log_body = self._make_card(content, "Live Console Output")
         log_card.pack(fill=tk.BOTH, expand=True)
@@ -534,6 +546,7 @@ class TopoCostGUI:
         self.btn_build.set_enabled(not running)
         self.btn_run.set_enabled(not running)
         self.btn_compare.set_enabled(not running)
+        self.btn_clear_paths.set_enabled(not running)
         self.btn_stop.set_enabled(running)
         self._set_status(status_text, "running" if running else level)
 
@@ -735,6 +748,29 @@ class TopoCostGUI:
     def _start_compare(self):
         cmd = [sys.executable, "-u", str(PROJECT_ROOT / "compare_results.py")]
         self._launch_sequence(False, None, cmd, run_label="comparison")
+
+    def _clear_paths_in_sim(self):
+        if self.worker_thread and self.worker_thread.is_alive():
+            return
+        self._set_running_state(True, "Clearing paths...")
+
+        def worker():
+            try:
+                from coppeliasim_zmqremoteapi_client import RemoteAPIClient
+                from src.controller import clear_all_paths_3d
+
+                sim = RemoteAPIClient().require("sim")
+                removed = clear_all_paths_3d(sim)
+                self.log_queue.put(
+                    ("log", f"\n[GUI] Cleared {removed} 3D path line(s) in CoppeliaSim.\n")
+                )
+                self.log_queue.put(("done", ("Paths cleared", "ready")))
+            except Exception as exc:
+                self.log_queue.put(("log", f"\n[GUI Error] Could not clear paths: {exc}\n"))
+                self.log_queue.put(("done", ("CoppeliaSim not connected", "error")))
+
+        self.worker_thread = threading.Thread(target=worker, daemon=True)
+        self.worker_thread.start()
 
     def _stop_current(self):
         self.stop_requested = True

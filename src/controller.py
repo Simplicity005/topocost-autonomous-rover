@@ -6,6 +6,18 @@ import matplotlib.pyplot as plt
 from src.config import ROVER_MASS_KG, GRAVITY, FRICTION_COEFF, world_to_grid
 
 
+def clear_all_paths_3d(sim, max_handle: int = 64) -> int:
+    """Removes any 3D path drawing objects in CoppeliaSim and returns count removed."""
+    removed = 0
+    for handle in range(1, max_handle + 1):
+        try:
+            sim.removeDrawingObject(handle)
+            removed += 1
+        except Exception:
+            pass
+    return removed
+
+
 class RoverController:
     def __init__(
         self,
@@ -132,6 +144,15 @@ class RoverController:
         }
         self.drawing_handle = None
 
+    def clear_path_3d(self):
+        """Removes the active 3D trajectory line from CoppeliaSim."""
+        if self.drawing_handle is not None:
+            try:
+                self.sim.removeDrawingObject(self.drawing_handle)
+            except Exception:
+                pass
+            self.drawing_handle = None
+
     def get_pose(self):
         """Returns (x, y, z, roll, pitch, yaw) in world coordinates using the 3x4 pose matrix."""
         m = self.sim.getObjectMatrix(self.rover_handle, self.sim.handle_world)
@@ -144,12 +165,7 @@ class RoverController:
 
     def draw_path_3d(self, waypoints, color=(0.0, 1.0, 0.2), z_offset=0.12, elevation_map=None):
         """Draws the planned waypoint path as a 3D line inside CoppeliaSim."""
-        if self.drawing_handle is not None:
-            try:
-                self.sim.removeDrawingObject(self.drawing_handle)
-            except Exception:
-                pass
-            self.drawing_handle = None
+        self.clear_path_3d()
 
         if not waypoints or len(waypoints) < 2:
             return
