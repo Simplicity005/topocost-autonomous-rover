@@ -64,7 +64,12 @@ def compute_metrics(cols: dict[str, np.ndarray]) -> dict:
 
 
 def generate_comparisons(results_dir: str = "results") -> None:
-    baseline_files = sorted(glob.glob(os.path.join(results_dir, "*_baseline.csv")))
+    baseline_files = sorted(
+        set(
+            glob.glob(os.path.join(results_dir, "*_baseline.csv"))
+            + glob.glob(os.path.join(results_dir, "*", "*_baseline.csv"))
+        )
+    )
     if not baseline_files:
         print(f"No '*_baseline.csv' files found in '{results_dir}/'.")
         return
@@ -72,8 +77,9 @@ def generate_comparisons(results_dir: str = "results") -> None:
     summary_rows = []
 
     for base_path in baseline_files:
+        parent_dir = os.path.dirname(base_path)
         terrain = os.path.basename(base_path).replace("_baseline.csv", "")
-        topo_path = os.path.join(results_dir, f"{terrain}_topocost.csv")
+        topo_path = os.path.join(parent_dir, f"{terrain}_topocost.csv")
 
         if not os.path.exists(topo_path):
             print(f"[Skip] Found '{terrain}_baseline.csv' but missing '{terrain}_topocost.csv'")
@@ -151,7 +157,7 @@ def generate_comparisons(results_dir: str = "results") -> None:
         ax.legend(loc="upper right", fontsize=8)
 
         plt.tight_layout()
-        out_png = os.path.join(results_dir, f"compare_{terrain}.png")
+        out_png = os.path.join(parent_dir, f"compare_{terrain}.png")
         plt.savefig(out_png, dpi=200)
         plt.close(fig)
         print(f"[Saved] {out_png}")

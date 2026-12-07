@@ -96,9 +96,12 @@ def generate_per_terrain_charts() -> dict:
 
     for key, title, kind, extra in TERRAINS:
         X, Y, Z = build_elevation_grid(key, kind, extra)
+        terrain_dir = os.path.join(RESULTS_DIR, key)
         loaded = {}
         for sc_key, label, color, ls, lw, alpha in SCENARIOS:
-            path = os.path.join(RESULTS_DIR, f"{key}_{sc_key}.csv")
+            path = os.path.join(terrain_dir, f"{key}_{sc_key}.csv")
+            if not os.path.exists(path):
+                path = os.path.join(RESULTS_DIR, f"{key}_{sc_key}.csv")
             d = load_csv(path)
             if d is not None:
                 loaded[sc_key] = d
@@ -214,7 +217,8 @@ def generate_per_terrain_charts() -> dict:
         ax2.legend(loc="upper right", fontsize=7.6, framealpha=0.92)
 
         plt.tight_layout(rect=[0, 0, 1, 0.91])
-        out_path = os.path.join(RESULTS_DIR, f"summary_{key}.png")
+        os.makedirs(terrain_dir, exist_ok=True)
+        out_path = os.path.join(terrain_dir, f"summary_{key}.png")
         plt.savefig(out_path, dpi=180)
         plt.close(fig)
         print(f"[Saved] {out_path}")

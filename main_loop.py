@@ -267,8 +267,10 @@ def main():
             with open("current_terrain.txt", "r") as f:
                 terrain_tag = f.read().strip() or "default"
 
-        csv_out = f"results/{terrain_tag}_{map_tag}_{args.mode}.csv"
-        png_out = f"results/{terrain_tag}_{map_tag}_{args.mode}.png"
+        terrain_dir = os.path.join("results", terrain_tag)
+        os.makedirs(terrain_dir, exist_ok=True)
+        csv_out = os.path.join(terrain_dir, f"{terrain_tag}_{map_tag}_{args.mode}.csv")
+        png_out = os.path.join(terrain_dir, f"{terrain_tag}_{map_tag}_{args.mode}.png")
         rover.save_and_plot_results(
             csv_path=csv_out,
             plot_path=png_out,

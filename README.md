@@ -32,15 +32,15 @@ An autonomous off-road rover simulation built in **CoppeliaSim** and **Python** 
 
 | Terrain | Base Dist (m) | Topo Dist (m) | Base Energy (J) | Topo Energy (J) | Energy Saved | Base Max Pitch | Topo Max Pitch | 4-Curve Report |
 | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | :--- |
-| **`default`** | 11.21 | 12.76 | 146.3 | **90.6** | **+38.1% (+55.7 J)** | 25.0° | **1.1°** | [summary_default.png](results/summary_default.png) |
-| **`twin_peaks`** | 11.72 | 12.86 | 124.1 | **95.3** | **+23.2% (+28.7 J)** | 9.0° | **1.7°** | [summary_twin_peaks.png](results/summary_twin_peaks.png) |
-| **`ridge_saddle`** | 11.28 | 11.44 | 113.2 | **93.7** | **+17.2% (+19.5 J)** | 17.9° | **8.8°** | [summary_ridge_saddle.png](results/summary_ridge_saddle.png) |
-| **`ridges`** | 10.45 | 11.71 | 128.1 | **113.0** | **+11.7% (+15.0 J)** | 13.1° | **12.7°** | [summary_ridges.png](results/summary_ridges.png) |
-| **`mars_2`** | 11.19 | 11.37 | 127.9 | **123.3** | **+3.6% (+4.6 J)** | 17.9° | **13.5°** | [summary_mars_2.png](results/summary_mars_2.png) |
-| **`plateaus`** | 10.44 | 10.47 | 95.1 | **94.2** | **+0.9% (+0.9 J)** | 14.4° | 14.4° | [summary_plateaus.png](results/summary_plateaus.png) |
-| **`mars_1`** | 10.59 | 11.09 | 149.7 | **149.2** | **+0.3% (+0.5 J)** | 27.2° | **25.8°** | [summary_mars_1.png](results/summary_mars_1.png) |
-| **`craters`** | 10.46 | 10.45 | 118.6 | **118.5** | **+0.1% (+0.1 J)** | 23.0° | 23.2° | [summary_craters.png](results/summary_craters.png) |
-| **`valley`** | 10.46 | 10.46 | 81.4 | 81.4 | +0.0% (+0.0 J) | 4.6° | 4.6° | [summary_valley.png](results/summary_valley.png) |
+| **`default`** | 11.21 | 12.76 | 146.3 | **90.6** | **+38.1% (+55.7 J)** | 25.0° | **1.1°** | [summary_default.png](results/default/summary_default.png) |
+| **`twin_peaks`** | 11.72 | 12.86 | 124.1 | **95.3** | **+23.2% (+28.7 J)** | 9.0° | **1.7°** | [summary_twin_peaks.png](results/twin_peaks/summary_twin_peaks.png) |
+| **`ridge_saddle`** | 11.28 | 11.44 | 113.2 | **93.7** | **+17.2% (+19.5 J)** | 17.9° | **8.8°** | [summary_ridge_saddle.png](results/ridge_saddle/summary_ridge_saddle.png) |
+| **`ridges`** | 10.45 | 11.71 | 128.1 | **113.0** | **+11.7% (+15.0 J)** | 13.1° | **12.7°** | [summary_ridges.png](results/ridges/summary_ridges.png) |
+| **`mars_2`** | 11.19 | 11.37 | 127.9 | **123.3** | **+3.6% (+4.6 J)** | 17.9° | **13.5°** | [summary_mars_2.png](results/mars_2/summary_mars_2.png) |
+| **`plateaus`** | 10.44 | 10.47 | 95.1 | **94.2** | **+0.9% (+0.9 J)** | 14.4° | 14.4° | [summary_plateaus.png](results/plateaus/summary_plateaus.png) |
+| **`mars_1`** | 10.59 | 11.09 | 149.7 | **149.2** | **+0.3% (+0.5 J)** | 27.2° | **25.8°** | [summary_mars_1.png](results/mars_1/summary_mars_1.png) |
+| **`craters`** | 10.46 | 10.45 | 118.6 | **118.5** | **+0.1% (+0.1 J)** | 23.0° | 23.2° | [summary_craters.png](results/craters/summary_craters.png) |
+| **`valley`** | 10.46 | 10.46 | 81.4 | 81.4 | +0.0% (+0.0 J) | 4.6° | 4.6° | [summary_valley.png](results/valley/summary_valley.png) |
 
 ### 2. Onboard Camera Only (`--map-mode local` — Blind Start, Incremental D\* Lite)
 
@@ -58,12 +58,12 @@ An autonomous off-road rover simulation built in **CoppeliaSim** and **Python** 
 
 ### Terrain-by-Terrain Observations
 - **`default` (Central Hill & Mound):** Strongest TopoCost showcase. Hybrid Baseline climbed partway over the `1.09m` hill (`146.3 J`, `25.0°` pitch) and Local Baseline climbed straight up (`171.9 J`, `31.5°` pitch), whereas TopoCost D\* Lite hugged the flat outer basin (`90.6 J` hybrid / `92.0 J` local, peak pitch **`1.1°–1.8°`**), saving **`+38.1%` (hybrid)** and **`+46.5%` (local)**.
-  ![Default Terrain Summary](results/summary_default.png)
+  ![Default Terrain Summary](results/default/summary_default.png)
 - **`twin_peaks` (Twin Peaks & Valley):** TopoCost routed cleanly around the flat outer valley (`95.3 J` hybrid / `97.8 J` local, **`1.7°–2.2°` pitch**), saving **`+23.2%` (hybrid)** and **`+22.3%` (local)** while arriving ~`6–7s` faster.
 - **`ridge_saddle` (Steep Ridge & Saddle Pass):** TopoCost consistently found the lower saddle pass, saving **`+17.2%` (hybrid)** and **`+12.3%` (local)** while cutting peak pitch by more than **half** (`17.9° → 8.8°` hybrid; `21.4° → 7.9°` local).
 - **`craters` & `ridges`:** On `ridges`, TopoCost weaved through troughs between rolling waves to save **`+11.7%` (hybrid)** and **`+17.5%` (local)**. On `craters`, both converged to the optimal corridor in Hybrid mode (`118.5 J`), while in blind Local mode TopoCost avoided costly crater-rim backtracking to save **`+26.4%` (`73.9 J`)**.
 - **`mars_1` & `mars_2` (Real Mars HiRISE Orbital DEMs):** On `mars_2`, Hybrid TopoCost followed the lowland canyon (`123.3 J`, **`13.5°` pitch** vs Baseline `17.9°`, **`+3.6%` saved**). On `mars_1`'s steep aeolian ripple field, Local Baseline stalled at `41.2°` pitch, while **TopoCost D\* Lite reached the goal in both Hybrid and Local modes** (keeping Local max pitch down to **`18.1°`**).
-  ![Mars 2 Terrain Summary](results/summary_mars_2.png)
+  ![Mars 2 Terrain Summary](results/mars_2/summary_mars_2.png)
 - **`plateaus` & `valley`:** On `valley`, the flat floor runs directly along `(-4, -4) → (3.5, 3.5)`, so all 4 modes converged identically (`81.4 J`, `4.6°` pitch), confirming zero unnecessary detours. On `plateaus`, TopoCost achieved a modest **`+0.9%`** improvement across broad gentle tiers.
 
 ---
@@ -147,10 +147,11 @@ topocost-autonomous-rover/
 │   ├── planner.py                      # 8-connected Repeated A* planner + border safety margin
 │   └── controller.py                   # 4WD skid-steer Pure Pursuit controller & telemetry logger
 ├── results/
-│   ├── summary_overall_benchmark.png   # Master 9-terrain / 36-run D* Lite summary dashboard
-│   ├── summary_<terrain>.png           # Per-terrain 4-curve contour, energy & pitch reports
-│   ├── compare_<terrain>_<map>.png     # Side-by-side Baseline vs. TopoCost comparison plots
-│   └── <terrain>_<map>_<mode>.csv/.png # Raw timestamped telemetry logs & individual run plots
+│   ├── summary_overall_benchmark.png           # Master 9-terrain / 36-run D* Lite summary dashboard
+│   └── <terrain>/                              # Organized per terrain (default, twin_peaks, craters, mars_1, ...)
+│       ├── summary_<terrain>.png               # 4-curve contour, energy & pitch report
+│       ├── compare_<terrain>_<map>.png         # Side-by-side Baseline vs. TopoCost comparison plots
+│       └── <terrain>_<map>_<mode>.csv/.png     # Raw timestamped telemetry logs & individual run plots
 ├── gui.py                              # Cross-platform tkinter/ttk Rover Control Panel (+ Drop Obstacle)
 ├── build_arena.py                      # Procedural & Mars DEM terrain + guardrail builder
 ├── main_loop.py                        # Master synchronous ZeroMQ runner (Hybrid & Local D* Lite / A*)
