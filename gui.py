@@ -86,8 +86,8 @@ class TopoCostGUI:
             style="Subheader.TLabel",
         ).pack(anchor=tk.W)
 
-        # --- Terrain Frame ---
-        terrain_frame = ttk.LabelFrame(main, text="1. Terrain Selection", padding=10)
+        # --- Terrain & Rover Frame ---
+        terrain_frame = ttk.LabelFrame(main, text="1. Terrain & Rover Setup", padding=10)
         terrain_frame.pack(fill=tk.X, pady=(0, 8))
 
         row0 = ttk.Frame(terrain_frame)
@@ -111,6 +111,24 @@ class TopoCostGUI:
         )
         ttk.Button(self.custom_row, text="Browse...", command=self._browse_heightmap).pack(side=tk.LEFT)
 
+        # Rover selector row
+        rover_row = ttk.Frame(terrain_frame)
+        rover_row.pack(fill=tk.X, pady=(0, 4))
+        ttk.Label(rover_row, text="Rover Model:", width=12).pack(side=tk.LEFT)
+        self.rover_var = tk.StringVar(value="summit")
+        ttk.Radiobutton(
+            rover_row,
+            text="Robotnik Summit XL (4WD Suspension)",
+            variable=self.rover_var,
+            value="summit",
+        ).pack(side=tk.LEFT, padx=(0, 14))
+        ttk.Radiobutton(
+            rover_row,
+            text="Custom Rugged 4WD (TopoRover)",
+            variable=self.rover_var,
+            value="custom",
+        ).pack(side=tk.LEFT)
+
         # Heightmap max-height & auto-reload options
         row1 = ttk.Frame(terrain_frame)
         row1.pack(fill=tk.X, pady=(4, 0))
@@ -129,7 +147,7 @@ class TopoCostGUI:
         ).pack(side=tk.LEFT)
 
         # --- Route & Navigation Frame ---
-        nav_frame = ttk.LabelFrame(main, text="2. Route Mode & Goal", padding=10)
+        nav_frame = ttk.LabelFrame(main, text="2. Route Mode, Map Source & Goal", padding=10)
         nav_frame.pack(fill=tk.X, pady=(0, 8))
 
         mode_row = ttk.Frame(nav_frame)
@@ -144,6 +162,23 @@ class TopoCostGUI:
         ).pack(side=tk.LEFT, padx=(0, 12))
         ttk.Radiobutton(
             mode_row, text="Mock S-Curve Test", variable=self.mode_var, value="mock"
+        ).pack(side=tk.LEFT)
+
+        map_row = ttk.Frame(nav_frame)
+        map_row.pack(fill=tk.X, pady=(0, 6))
+        ttk.Label(map_row, text="Map Source:", width=12).pack(side=tk.LEFT)
+        self.map_mode_var = tk.StringVar(value="global")
+        ttk.Radiobutton(
+            map_row,
+            text="Global Orbital DEM (Full Arena Map)",
+            variable=self.map_mode_var,
+            value="global",
+        ).pack(side=tk.LEFT, padx=(0, 14))
+        ttk.Radiobutton(
+            map_row,
+            text="Onboard Camera Only (See & Decide)",
+            variable=self.map_mode_var,
+            value="local",
         ).pack(side=tk.LEFT)
 
         goal_row = ttk.Frame(nav_frame)
@@ -281,7 +316,7 @@ class TopoCostGUI:
 
     def _get_build_command(self) -> list[str] | None:
         kind, value = self._selected_terrain()
-        cmd = [sys.executable, "-u", str(PROJECT_ROOT / "build_arena.py")]
+        cmd = [sys.executable, "-u", str(PROJECT_ROOT / "build_arena.py"), "--rover", self.rover_var.get()]
         if kind == "preset":
             cmd += ["--terrain", value]
         else:
@@ -310,7 +345,7 @@ class TopoCostGUI:
         if mode == "mock":
             cmd += ["--mock"]
         else:
-            cmd += ["--mode", mode, "--goal", str(gx), str(gy)]
+            cmd += ["--mode", mode, "--map-mode", self.map_mode_var.get(), "--goal", str(gx), str(gy)]
 
         if not self.show_plot_var.get():
             cmd += ["--no-show"]

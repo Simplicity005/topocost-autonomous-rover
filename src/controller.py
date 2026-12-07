@@ -10,30 +10,106 @@ class RoverController:
     def __init__(
         self,
         sim,
-        rover_path="/PioneerP3DX",
-        left_motor="/PioneerP3DX/leftMotor",
-        right_motor="/PioneerP3DX/rightMotor",
+        rover_path=None,
+        left_motor=None,
+        right_motor=None,
     ):
         self.sim = sim
-        self.rover_handle = self.sim.getObject(rover_path)
-        self.left_motor = self.sim.getObject(left_motor)
-        self.right_motor = self.sim.getObject(right_motor)
-        self.sim.setJointMaxForce(self.left_motor, 15.0)
-        self.sim.setJointMaxForce(self.right_motor, 15.0)
+        self.left_motors: list[int] = []
+        self.right_motors: list[int] = []
+        self.left_motor_sign = 1.0
+        self.right_motor_sign = 1.0
 
-        # Ensure built-in PioneerP3DX demo script is removed
-        try:
-            script_handle = self.sim.getObject(f"{rover_path}/Script")
-            self.sim.removeObjects([script_handle])
-        except Exception:
-            pass
+        # Auto-detect rover: RobotnikSummitXL (4WD suspension) -> TopoRover (custom 4WD) -> PioneerP3DX (2WD)
+        rover_kind = "pioneer"
+        if rover_path is None:
+            for candidate, kind in (
+                ("/RobotnikSummitXL", "summit"),
+                ("/TopoRover", "custom_4wd"),
+                ("/PioneerP3DX", "pioneer"),
+            ):
+                try:
+                    self.rover_handle = self.sim.getObject(candidate)
+                    rover_path = candidate
+                    rover_kind = kind
+                    break
+                except Exception:
+                    continue
+            else:
+                raise RuntimeError("No supported rover found (/RobotnikSummitXL, /TopoRover, or /PioneerP3DX).")
+        else:
+            self.rover_handle = self.sim.getObject(rover_path)
+            if "Summit" in rover_path:
+                rover_kind = "summit"
+            elif "TopoRover" in rover_path:
+                rover_kind = "custom_4wd"
 
-        # Rover physical parameters (Pioneer P3-DX)
-        self.wheel_radius = 0.0975   # meters
-        self.wheel_base = 0.381      # meters between left and right wheels
-        self.base_speed = 0.4        # m/s cruise speed
-        self.kp_yaw = 1.8            # Proportional steering gain
-        self.lookahead_dist = 0.35   # meters
+        if rover_kind == "summit" and left_motor is None and right_motor is None:
+            self.left_motors = [
+                self.sim.getObject(f"{rover_path}/front_left_wheel"),
+                self.sim.getObject(f"{rover_path}/back_left_wheel"),
+            ]
+            self.right_motors = [
+                self.sim.getObject(f"{rover_path}/front_right_wheel"),
+                self.sim.getObject(f"{rover_path}/back_right_wheel"),
+            ]
+            # Summit XL right wheel joint +Z axes point along -Y (opposite to left wheels)
+            self.left_motor_sign = 1.0
+            self.right_motor_sign = -1.0
+            for m in self.left_motors + self.right_motors:
+                self.sim.setJointMaxForce(m, 50.0)
+
+            self.wheel_radius = 0.117    # meters (23.4 cm off-road tires)
+            self.wheel_base = 0.468      # meters track width
+            self.base_speed = 0.55       # m/s cruise speed
+            self.kp_yaw = 2.6
+            self.skid_turn_boost = 1.65
+            self.lookahead_dist = 0.50
+            print("[Controller] Connected to 4WD Robotnik Summit XL (independent suspension, 4x 50 N*m).")
+        elif rover_kind == "custom_4wd" and left_motor is None and right_motor is None:
+            self.left_motors = [
+                self.sim.getObject(f"{rover_path}/frontLeftMotor"),
+                self.sim.getObject(f"{rover_path}/rearLeftMotor"),
+            ]
+            self.right_motors = [
+                self.sim.getObject(f"{rover_path}/frontRightMotor"),
+                self.sim.getObject(f"{rover_path}/rearRightMotor"),
+            ]
+            for m in self.left_motors + self.right_motors:
+                self.sim.setJointMaxForce(m, 25.0)
+
+            self.wheel_radius = 0.12     # meters (24 cm tires)
+            self.wheel_base = 0.49       # meters between left and right wheel tracks
+            self.base_speed = 0.55       # m/s cruise speed
+            self.kp_yaw = 2.6            # Skid-steer proportional turning gain
+            self.skid_turn_boost = 1.45  # Compensates lateral tire grip during skid-steer turns
+            self.lookahead_dist = 0.45   # meters
+            print("[Controller] Connected to rugged 4WD '/TopoRover' (4x 25.0 N*m).")
+        else:
+            lm_path = left_motor or f"{rover_path}/leftMotor"
+            rm_path = right_motor or f"{rover_path}/rightMotor"
+            self.left_motors = [self.sim.getObject(lm_path)]
+            self.right_motors = [self.sim.getObject(rm_path)]
+            for m in self.left_motors + self.right_motors:
+                self.sim.setJointMaxForce(m, 15.0)
+
+            self.wheel_radius = 0.0975
+            self.wheel_base = 0.381
+            self.base_speed = 0.4
+            self.kp_yaw = 1.8
+            self.skid_turn_boost = 1.0
+            self.lookahead_dist = 0.35
+
+            try:
+                script_handle = self.sim.getObject(f"{rover_path}/Script")
+                self.sim.removeObjects([script_handle])
+            except Exception:
+                pass
+            print(f"[Controller] Connected to 2WD '{rover_path}'.")
+
+        # Keep single-motor aliases for backward compatibility
+        self.left_motor = self.left_motors[0]
+        self.right_motor = self.right_motors[0]
 
         # Virtual Battery & Physics Telemetry Constants
         self.mass = ROVER_MASS_KG
@@ -136,16 +212,28 @@ class RoverController:
         desired_yaw = math.atan2(target_wp[1] - y, target_wp[0] - x)
         yaw_error = math.atan2(math.sin(desired_yaw - yaw), math.cos(desired_yaw - yaw))
 
-        # Reduce forward linear speed during sharp turns so rover doesn't overshoot
-        v = self.base_speed * max(0.25, 1.0 - abs(yaw_error) / math.pi)
-        omega = self.kp_yaw * yaw_error
+        # Reduce forward linear speed during sharp turns or steep roll/pitch for off-road stability
+        turn_scale = max(0.20, 1.0 - abs(yaw_error) / (math.pi * 0.85))
+        tilt_rad = max(abs(pitch), abs(roll))
+        tilt_scale = max(0.55, 1.0 - tilt_rad / math.radians(40.0))
+        v = self.base_speed * turn_scale * tilt_scale
+        omega = self.kp_yaw * yaw_error * self.skid_turn_boost
 
-        # Differential drive inverse kinematics
+        # Differential / 4WD skid-steer inverse kinematics
         v_left = v - (omega * self.wheel_base / 2.0)
         v_right = v + (omega * self.wheel_base / 2.0)
 
-        self.sim.setJointTargetVelocity(self.left_motor, v_left / self.wheel_radius)
-        self.sim.setJointTargetVelocity(self.right_motor, v_right / self.wheel_radius)
+        # Clamp individual wheel linear speeds for smooth traction
+        max_wheel_v = self.base_speed * 2.2
+        v_left = max(-max_wheel_v, min(max_wheel_v, v_left))
+        v_right = max(-max_wheel_v, min(max_wheel_v, v_right))
+
+        w_left = (v_left / self.wheel_radius) * self.left_motor_sign
+        w_right = (v_right / self.wheel_radius) * self.right_motor_sign
+        for m in self.left_motors:
+            self.sim.setJointTargetVelocity(m, w_left)
+        for m in self.right_motors:
+            self.sim.setJointTargetVelocity(m, w_right)
         return False
 
     def log_telemetry(self, sim_time):
@@ -177,8 +265,8 @@ class RoverController:
         self.history["soc_pct"].append(soc_pct)
 
     def stop(self):
-        self.sim.setJointTargetVelocity(self.left_motor, 0.0)
-        self.sim.setJointTargetVelocity(self.right_motor, 0.0)
+        for m in self.left_motors + self.right_motors:
+            self.sim.setJointTargetVelocity(m, 0.0)
 
     def save_and_plot_results(
         self,

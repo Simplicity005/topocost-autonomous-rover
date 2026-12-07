@@ -1,5 +1,6 @@
 import os
 import argparse
+import numpy as np
 from scipy.ndimage import gaussian_filter
 from coppeliasim_zmqremoteapi_client import RemoteAPIClient
 from src.controller import RoverController
@@ -16,6 +17,15 @@ def main():
         choices=["topocost", "baseline"],
         default="topocost",
         help="Planning mode: 'topocost' (energy-optimal) or 'baseline' (shortest 2D distance)",
+    )
+    parser.add_argument(
+        "--map-mode",
+        choices=["local", "global"],
+        default="local",
+        help=(
+            "Map source: 'local' (onboard DepthCamera only — blind start, see & decide) "
+            "or 'global' (preloaded orbital/satellite DEM from ground_truth_elevation.npy)"
+        ),
     )
     parser.add_argument(
         "--goal",
@@ -49,21 +59,39 @@ def main():
     except Exception:
         client.setStepping(True)
 
-    # 2. Initialize Member 3's Rover Controller (auto-disables built-in demo script & fixes spawn Z)
+    # 2. Initialize Rover Controller (auto-detects RobotnikSummitXL / TopoRover / PioneerP3DX)
     rover = RoverController(sim)
 
-    # Try connecting Member 1's TerrainMapper unless --mock is requested
+    # 3. Configure Map Source (Global Orbital DEM vs. Onboard DepthCamera Local Mapping)
+    global_elevation_map = None
     mapper = None
     if not args.mock:
-        try:
-            mapper = TerrainMapper(sim)
-            print(f"[Main] Connected DepthCamera. Running full pipeline in '{args.mode}' mode.")
-        except Exception:
-            print(
-                "[Main] DepthCamera not found in scene — falling back to Member 3 standalone mock waypoints."
-            )
+        if args.map_mode == "global":
+            if os.path.exists("ground_truth_elevation.npy"):
+                global_elevation_map = np.load("ground_truth_elevation.npy").astype(np.float32)
+                print(
+                    f"[Main] Loaded Global Orbital DEM (ground_truth_elevation.npy). "
+                    f"Running '{args.mode}' planner with full-arena visibility."
+                )
+            else:
+                print(
+                    "[Main] Warning: ground_truth_elevation.npy not found (run build_arena.py first). "
+                    "Falling back to onboard DepthCamera ('local') mode."
+                )
 
-    # 3. Start Simulation
+        if global_elevation_map is None:
+            try:
+                mapper = TerrainMapper(sim)
+                print(
+                    f"[Main] Connected DepthCamera. Running onboard-perception ('local') "
+                    f"pipeline in '{args.mode}' mode."
+                )
+            except Exception:
+                print(
+                    "[Main] DepthCamera not found in scene — falling back to standalone mock waypoints."
+                )
+
+    # 4. Start Simulation
     sim.startSimulation()
     print("[Main] Simulation started in synchronous mode.")
 
@@ -80,7 +108,24 @@ def main():
     goal_world = (float(args.goal[0]), float(args.goal[1]))
     path_color = (0.0, 1.0, 0.2) if args.mode == "topocost" else (1.0, 0.2, 0.2)
 
-    if mapper is None:
+    if global_elevation_map is not None:
+        rx, ry, _, _, _, _ = rover.get_pose()
+        planned_wps, total_cost = plan_path(
+            (rx, ry), goal_world, global_elevation_map, mode=args.mode
+        )
+        if planned_wps:
+            active_waypoints = planned_wps
+            rover.draw_path_3d(
+                active_waypoints,
+                color=path_color,
+                elevation_map=global_elevation_map,
+            )
+            unit = "J" if args.mode == "topocost" else "m"
+            print(
+                f"[Main] Global {args.mode.upper()} path planned: "
+                f"{len(active_waypoints)} waypoints | Predicted cost: {total_cost:.1f} {unit}"
+            )
+    elif mapper is None:
         rover.draw_path_3d(active_waypoints, color=path_color)
 
     step_count = 0
@@ -90,8 +135,8 @@ def main():
         while step_count < max_steps:
             sim_time = sim.getSimulationTime()
 
-            # --- DYNAMIC REPLANNING HOOK (Every 10 steps / 0.5s) ---
-            if mapper is not None and step_count % 10 == 0:
+            # --- DYNAMIC REPLANNING HOOK (Every 10 steps / 0.5s in local perception mode) ---
+            if global_elevation_map is None and mapper is not None and step_count % 10 == 0:
                 raw_elevation_map = mapper.update_map()
                 # Smooth camera-frustum boundary transition before gradient computation
                 elevation_map = gaussian_filter(raw_elevation_map, sigma=2.0)

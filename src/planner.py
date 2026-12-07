@@ -15,6 +15,9 @@ NEIGHBORS = [
     (-1, -1, 1.4142), (-1, 1, 1.4142), (1, -1, 1.4142), (1, 1, 1.4142)
 ]
 
+# Keep planned paths at least 0.5m (5 cells) inside the 10x10m arena border so the rover never falls off
+BORDER_MARGIN_CELLS = 5
+
 
 def heuristic(a: tuple[int, int], b: tuple[int, int], mode: str) -> float:
     """Admissible heuristic for A* search."""
@@ -76,6 +79,18 @@ def plan_path(
         for dr, dc, dist_mult in NEIGHBORS:
             nr, nc = r + dr, c + dc
             if 0 <= nr < GRID_SIZE and 0 <= nc < GRID_SIZE:
+                # Enforce arena edge safety margin (allow moving out of margin if start/goal is near edge)
+                in_safe_interior = (
+                    BORDER_MARGIN_CELLS <= nr < GRID_SIZE - BORDER_MARGIN_CELLS
+                    and BORDER_MARGIN_CELLS <= nc < GRID_SIZE - BORDER_MARGIN_CELLS
+                )
+                if not in_safe_interior and (nr, nc) != goal:
+                    # Only allow stepping closer to the interior if currently inside the border margin
+                    curr_dist_edge = min(r, c, GRID_SIZE - 1 - r, GRID_SIZE - 1 - c)
+                    next_dist_edge = min(nr, nc, GRID_SIZE - 1 - nr, GRID_SIZE - 1 - nc)
+                    if next_dist_edge <= curr_dist_edge:
+                        continue
+
                 z_next = elevation_map[nr, nc]
                 slope_next = slope_grid[nr, nc]
                 step_dist = dist_mult * RESOLUTION_M

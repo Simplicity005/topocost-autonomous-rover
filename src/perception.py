@@ -5,12 +5,27 @@ from coppeliasim_zmqremoteapi_client import RemoteAPIClient
 
 
 class TerrainMapper:
-    def __init__(self, sim, cam_alias='/PioneerP3DX/DepthCamera', grid_size=100, arena_size=10.0):
+    def __init__(self, sim, cam_alias=None, grid_size=100, arena_size=10.0):
         self.sim = sim
-        try:
-            self.cam_handle = sim.getObject(cam_alias)
-        except Exception:
-            self.cam_handle = sim.getObject('/DepthCamera')
+        candidates = (
+            [cam_alias]
+            if cam_alias
+            else [
+                '/RobotnikSummitXL/DepthCamera',
+                '/TopoRover/DepthCamera',
+                '/PioneerP3DX/DepthCamera',
+                '/DepthCamera',
+            ]
+        )
+        self.cam_handle = None
+        for alias in candidates:
+            try:
+                self.cam_handle = sim.getObject(alias)
+                break
+            except Exception:
+                continue
+        if self.cam_handle is None:
+            raise RuntimeError(f"Could not find DepthCamera using aliases: {candidates}")
 
         self.grid_size = grid_size
         self.arena_size = arena_size
